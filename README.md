@@ -16,6 +16,9 @@ Created by Kazmi Dev.
 - [Events and errors](#events-and-errors)
 - [How loading works](#how-loading-works)
 - [Consent (UMP)](#consent-ump)
+- [Global events](#global-events)
+- [Request options and targeting](#request-options-and-targeting)
+- [Debug panel](#debug-panel)
 - [Premium users](#premium-users)
 - [Project layout](#project-layout)
 - [Status](#status)
@@ -53,8 +56,8 @@ dependencyResolutionManagement {
 `app/build.gradle.kts`:
 ```kotlin
 dependencies {
-    implementation("com.github.kazmi-dev.Admob-Ads-NextGen-Implementation:admobNextGenAds:2.0.0")
-    implementation("com.github.kazmi-dev.Admob-Ads-NextGen-Implementation:admobNextGenAdsCompose:2.0.0") // Compose only
+    implementation("com.github.kazmi-dev.Admob-Ads-NextGen-Implementation:admob-ads-nextgen:3.0.0")
+    implementation("com.github.kazmi-dev.Admob-Ads-NextGen-Implementation:admob-ads-nextgen-compose:3.0.0") // Compose only
 }
 ```
 The Compose artifact already includes the core one. The version is the git tag of this repository.
@@ -92,7 +95,13 @@ AdsManager.showPreloadedInterstitial(activity) { event ->
 |---|---|---|
 | `appId` | Google test app id | AdMob app id |
 | `interstitialId`, `rewardedId`, `rewardedInterstitialId`, `appOpenId`, `bannerId`, `nativeId` | Google test ids | Default ad unit per format |
-| `requestConsent` | `true` | Run the UMP flow before starting the SDK |
+| `consent` | `ConsentConfig()` | UMP flow and its debug options, see [Consent](#consent-ump) |
+| `requestOptions` | all unset | Age restriction, max content rating, personalization, coarse location. Unset keeps the Google default |
+| `targeting` | empty | Keywords, content URL, custom targeting and more, added to every request |
+| `nativeOptions` | all unset | Media aspect ratio, AdChoices corner, start muted |
+| `disableMediationAdapters`, `disableCrashReporting`, `disableNativeValidator`, `initExtras` | off / null | SDK initialization options |
+| `logging` | `false` | Print requests, results and consent steps to Logcat (tag `KazmiAds`) |
+| `debugPanel` | `false` | Allow `AdsManager.openDebugPanel(context)` |
 | `waitForMediation` | `false` | `false`: ready right after `initialize` is called, ads are never blocked while mediation adapters start. `true`: wait for the adapter callback |
 | `testDeviceIds` | empty | Test device ids |
 | `appOpenEnabled` | `true` | Automatic App Open on foreground |
@@ -150,7 +159,7 @@ XML:
     app:adsBannerSize="anchoredAdaptive"
     app:adsAdUnitId="ca-app-pub-xxx/banner" />
 ```
-Attributes: `adsBannerSize` (`anchoredAdaptive`, `inlineAdaptive`, `banner`, `fullBanner`, `largeBanner`, `leaderboard`, `mediumRectangle`, `fluid`), `adsCollapsible` (`none`, `top`, `bottom`), `adsAdUnitId`, `adsAutoLoad`. In code use `size`, `collapse`, `adUnitId`, `onEvent` and `load()`.
+Attributes: `adsBannerSize` (`anchoredAdaptive`, `anchoredAdaptivePortrait`, `anchoredAdaptiveLandscape`, `inlineAdaptive`, `banner`, `fullBanner`, `largeBanner`, `leaderboard`, `mediumRectangle`, `fluid`), `adsCollapsible` (`none`, `top`, `bottom`), `adsMaxHeightDp` (inline adaptive), `adsStartMuted`, `adsAdUnitId`, `adsAutoLoad`. In code use `size`, `collapse`, `maxHeightDp`, `startMuted`, `adUnitId`, `onEvent`, `load()` and `reload()`.
 
 Compose:
 ```kotlin
@@ -177,7 +186,9 @@ Call `AdsManager.preloadNative()` early so views can show instantly. A native vi
 
 `AdEvent` (full-screen): `Showed`, `Clicked`, `Impression`, `Paid(value)`, `Rewarded(item)`, `Dismissed`, `Failed(error)`. Exactly one of `Dismissed` or `Failed` ends each show call, so navigate onward on either.
 
-`BannerEvent` and `NativeEvent`: `Loaded`, `Failed(error)`, `Clicked`, `Impression`, `Paid(value)`.
+`AdEvent.Loaded` is also sent once an on-demand ad has loaded, just before it shows.
+
+`BannerEvent`: `Loaded(isCollapsible)`, `Refreshed`, `RefreshFailed(error)`, `Failed(error)`, `Clicked`, `Impression`, `Paid(value)`, `AppEvent(name, data)`. `NativeEvent`: `Loaded`, `Failed(error)`, `Clicked`, `Impression`, `Paid(value)`.
 
 `AdError`: `NO_INTERNET`, `PRODUCT_PURCHASED`, `INVALID_AD_UNIT_ID`, `AD_FAILED_TO_LOAD`, `AD_LOAD_TIMEOUT`, `AD_NOT_AVAILABLE`, `AD_FAILED_TO_SHOW`, `ANOTHER_AD_SHOWING`, `ACTIVITY_UNAVAILABLE`.
 
@@ -191,10 +202,51 @@ Call `AdsManager.preloadNative()` early so views can show instantly. A native vi
 
 ## Consent (UMP)
 
-Runs before the SDK starts, on the first visible activity. If consent is not required, unavailable or fails, it is skipped and ads initialize normally. If consent is required and the user does not grant it, ads stay off. Offer a privacy options entry in your settings screen:
+Runs before the SDK starts, on the first visible activity. By default it behaves like production: the form shows only when the UMP SDK requires it. If consent is not required, unavailable or fails, it is skipped and ads initialize normally (the failure goes to `ConsentConfig.onError`). If consent is required and the user does not grant it, ads stay off.
+
+Testing the form (debuggable builds only, ignored in release builds):
 ```kotlin
+AdsConfig(
+    consent = ConsentConfig(
+        debugGeography = ConsentGeography.EEA,
+        testDeviceHashedIds = listOf("HASHED_ID_FROM_LOGCAT"),
+        resetOnStart = true
+    )
+)
+```
+`ConsentConfig` fields: `enabled`, `debugGeography` (`DISABLED`, `EEA`, `REGULATED_US_STATE`, `OTHER`), `testDeviceHashedIds`, `forceTesting`, `resetOnStart`, `tagForUnderAgeOfConsent`, `adMobAppId`, `consentSyncId`, `timeoutMillis` (info update only, the form never times out) and `onError`.
+
+Runtime helpers:
+```kotlin
+AdsManager.consentStatus(context)   // UNKNOWN, NOT_REQUIRED, REQUIRED, OBTAINED
+AdsManager.canRequestAds(context)
+AdsManager.resetConsent(context)    // the form can show again
+AdsManager.showConsentForm(activity) { canRequestAds -> }
 if (AdsManager.isPrivacyOptionsRequired(context)) AdsManager.showPrivacyOptions(activity)
 ```
+Offer the privacy options entry in your settings screen.
+
+## Global events
+
+Every event of every ad (full-screen, banner, native) is also published once, with its format and ad unit id, so analytics and revenue code lives in one place:
+```kotlin
+lifecycleScope.launch {
+    AdsManager.events.collect { (format, adUnitId, event) ->
+        if (event is AdEvent.Paid) logRevenue(format, adUnitId, event.value)
+    }
+}
+```
+
+## Request options and targeting
+
+`AdsConfig.requestOptions` (`ageRestriction`, `maxContentRating`, `personalization`, `coarseLocation`) and `AdsConfig.targeting` are unset by default, so Google defaults apply. Targeting can change at runtime and applies to the next requests:
+```kotlin
+AdsManager.targeting = AdTargeting(keywords = setOf("games"), customTargeting = mapOf("level" to "5"))
+```
+
+## Debug panel
+
+Set `AdsConfig(debugPanel = true)` and call `AdsManager.openDebugPanel(context)`. It shows SDK and consent state, ad ids and the latest events, and has buttons to reset consent and show the consent and privacy forms. It ships inside the library, nothing to add to your app.
 
 ## Premium users
 ```kotlin
@@ -215,6 +267,6 @@ To release: set `libraryVersion` in `gradle.properties`, merge to `main`, then c
 
 ## Status
 
-Compiles against Ads SDK 1.7.0 and builds with the JitPack command. It has not been tested on a device yet. Still to verify on a real device: the consent flow, App Open timing and priority, collapsible banners, and how the native templates look.
+Compiles against Ads SDK 1.7.0 and builds with the JitPack command. Version 3.0.0 changes: `AdsConfig.requestConsent` is replaced by `AdsConfig.consent`, `BannerEvent.Loaded` carries data, and `AdEvent.Loaded` is new. It has not been tested on a device yet. Still to verify on a real device: the consent flow, App Open timing and priority, collapsible banners, and how the native templates look.
 
 Follow Google's AdMob policies: do not click your own ads, show interstitials at natural transition points, and use test ids while developing.

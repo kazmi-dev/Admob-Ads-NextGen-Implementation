@@ -21,3 +21,11 @@ sealed interface NativeEvent {
     data object Impression : NativeEvent
     data class Paid(val value: AdValue) : NativeEvent
 }
+
+internal fun NativeEvent.toAdEvent(): AdEvent = when (this) {
+    NativeEvent.Loaded -> AdEvent.Loaded
+    is NativeEvent.Failed -> AdEvent.Failed(error)
+    NativeEvent.Clicked -> AdEvent.Clicked
+    NativeEvent.Impression -> AdEvent.Impression
+    is NativeEvent.Paid -> AdEvent.Paid(value)
+}

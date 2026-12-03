@@ -64,15 +64,16 @@ internal object InterstitialAdManager : InterstitialAds {
 
 private object InterstitialFormat : FullScreenFormat<InterstitialAd> {
 
+    override val adFormat = AdFormat.INTERSTITIAL
     override val expiryMs = ONE_HOUR_EXPIRY_MS
 
     override suspend fun load(adUnitId: String): InterstitialAd? =
-        InterstitialAd.load(AdRequest.Builder(adUnitId).build()).adOrNull()
+        InterstitialAd.load(AdRequest.Builder(adUnitId).applyTargeting().build()).adOrNull()
 
     override fun startPreload(adUnitId: String, bufferSize: Int) {
         InterstitialAdPreloader.start(
             adUnitId,
-            PreloadConfiguration(AdRequest.Builder(adUnitId).build(), bufferSize)
+            PreloadConfiguration(AdRequest.Builder(adUnitId).applyTargeting().build(), bufferSize)
         )
     }
 

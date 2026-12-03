@@ -8,9 +8,10 @@ import com.google.android.libraries.ads.mobile.sdk.rewarded.RewardItem
  *
  * Events delivered to the caller of every full-screen show function.
  * [Dismissed] and [Failed] are terminal: exactly one of them arrives per show call,
- * so navigate onward when either is received. [Rewarded] is only sent by rewarded formats.
+ * so navigate onward when either is received. [Loaded] is sent once the ad is loaded. [Rewarded] is only sent by rewarded formats.
  */
 sealed interface AdEvent {
+    data object Loaded : AdEvent
     data object Showed : AdEvent
     data object Clicked : AdEvent
     data object Impression : AdEvent

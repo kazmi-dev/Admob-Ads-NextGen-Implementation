@@ -139,7 +139,7 @@ class AdsNativeView @JvmOverloads constructor(
             override fun onAdPaid(value: AdValue) = emit(NativeEvent.Paid(value))
         }
         visibility = View.VISIBLE
-        onEvent?.invoke(NativeEvent.Loaded)
+        publish(NativeEvent.Loaded)
     }
 
     private fun text(@IdRes id: Int, value: String?): TextView? = find<TextView>(id)?.apply {
@@ -150,11 +150,17 @@ class AdsNativeView @JvmOverloads constructor(
     private fun <T : View> find(@IdRes id: Int): T? = nativeAdView?.findViewById(id)
 
     private fun emit(event: NativeEvent) {
-        scope.launch { onEvent?.invoke(event) }
+        scope.launch { publish(event) }
+    }
+
+    private fun publish(event: NativeEvent) {
+        onEvent?.invoke(event)
+        val id = adUnitId?.takeIf { it.isNotBlank() } ?: AdsManager.config.nativeId
+        AdsEvents.emit(AdFormat.NATIVE, id, event.toAdEvent())
     }
 
     private fun fail(error: AdError) {
         visibility = View.GONE
-        onEvent?.invoke(NativeEvent.Failed(error))
+        publish(NativeEvent.Failed(error))
     }
 }
