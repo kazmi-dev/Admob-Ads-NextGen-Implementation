@@ -27,6 +27,8 @@ fun BannerAd(
     adUnitId: String? = null,
     size: BannerSize = BannerSize.ANCHORED_ADAPTIVE,
     collapse: BannerCollapse? = null,
+    maxHeightDp: Int? = null,
+    startMuted: Boolean? = null,
     onEvent: (BannerEvent) -> Unit = {}
 ) {
     val currentOnEvent by rememberUpdatedState(onEvent)
@@ -37,6 +39,8 @@ fun BannerAd(
                 it.adUnitId = adUnitId
                 it.size = size
                 it.collapse = collapse
+                it.maxHeightDp = maxHeightDp
+                it.startMuted = startMuted
                 it.onEvent = { event -> currentOnEvent(event) }
             }
         },

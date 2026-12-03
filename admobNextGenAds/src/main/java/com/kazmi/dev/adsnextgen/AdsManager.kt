@@ -3,6 +3,7 @@ package com.kazmi.dev.adsnextgen
 import android.app.Activity
 import android.app.Application
 import android.content.Context
+import android.content.Intent
 import com.google.android.libraries.ads.mobile.sdk.MobileAds
 import com.google.android.libraries.ads.mobile.sdk.common.RequestConfiguration
 import com.google.android.libraries.ads.mobile.sdk.initialization.InitializationConfig
@@ -12,6 +13,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
@@ -37,6 +39,8 @@ object AdsManager :
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val isStarted = AtomicBoolean(false)
+    private val isSdkStarted = AtomicBoolean(false)
+    private var application: Application? = null
     private val _isInitialized = MutableStateFlow(false)
 
     val isInitialized: StateFlow<Boolean> = _isInitialized.asStateFlow()
@@ -48,6 +52,13 @@ object AdsManager :
     var config = AdsConfig()
         private set
 
+    /** Targeting added to every request made after it is set. Starts from [AdsConfig.targeting]. */
+    @Volatile
+    var targeting = AdTargeting()
+
+    /** Every event of every ad (full-screen, banner, native) with its format and ad unit id. */
+    val events: SharedFlow<AdsEvent> get() = AdsEvents.flow
+
     val isFullScreenAdShowing: Boolean get() = AdCoordinator.isShowing
 
     /**
@@ -58,6 +69,8 @@ object AdsManager :
     fun initialize(application: Application, config: AdsConfig = AdsConfig(), onInitialized: () -> Unit = {}) {
         if (isStarted.compareAndSet(false, true)) {
             this.config = config
+            this.application = application
+            targeting = config.targeting
             ActivityTracker.register(application)
             Connectivity.register(application)
             scope.launch { startSdk(application, config) }
@@ -72,6 +85,32 @@ object AdsManager :
         _isInitialized.first { it }
     }
 
+    fun consentStatus(context: Context): ConsentStatus = ConsentManager.status(context)
+
+    fun canRequestAds(context: Context): Boolean = ConsentManager.canRequestAds(context)
+
+    /** Clears saved consent so the form can be shown again. */
+    fun resetConsent(context: Context) = ConsentManager.reset(context)
+
+    /**
+     * Runs the consent flow again (shows the form when the UMP SDK requires it), then starts the
+     * SDK if it has not started yet. [onDone] receives whether ads may be requested.
+     */
+    fun showConsentForm(activity: Activity, onDone: (Boolean) -> Unit = {}) {
+        scope.launch {
+            val allowed = ConsentManager.gather(activity, config.consent)
+            if (allowed) application?.let { initSdk(it, config) }
+            onDone(allowed)
+        }
+    }
+
+    /** Opens the debug panel when [AdsConfig.debugPanel] is true; returns whether it opened. */
+    fun openDebugPanel(context: Context): Boolean {
+        if (!config.debugPanel) return false
+        context.startActivity(Intent(context, DebugPanelActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        return true
+    }
+
     fun isPrivacyOptionsRequired(context: Context): Boolean =
         ConsentManager.isPrivacyOptionsRequired(context)
 
@@ -79,14 +118,24 @@ object AdsManager :
         ConsentManager.showPrivacyOptions(activity, onDismissed)
 
     private suspend fun startSdk(application: Application, config: AdsConfig) {
-        if (config.requestConsent && !ConsentManager.gather(ActivityTracker.awaitActivity())) return
+        if (config.consent.enabled && !ConsentManager.gather(ActivityTracker.awaitActivity(), config.consent)) return
+        initSdk(application, config)
+    }
 
-        val requestConfiguration = RequestConfiguration.Builder()
-            .setTestDeviceIds(config.testDeviceIds)
-            .build()
-        val initializationConfig = InitializationConfig.Builder(config.appId)
-            .setRequestConfiguration(requestConfiguration)
-            .build()
+    private suspend fun initSdk(application: Application, config: AdsConfig) {
+        if (!isSdkStarted.compareAndSet(false, true)) return
+
+        val requestConfiguration = RequestConfiguration.Builder().apply {
+            setTestDeviceIds(config.testDeviceIds)
+            config.requestOptions.applyTo(this)
+        }.build()
+        val initializationConfig = InitializationConfig.Builder(config.appId).apply {
+            setRequestConfiguration(requestConfiguration)
+            if (config.disableMediationAdapters) disableMediationAdapterInitialization()
+            if (config.disableCrashReporting) disableSdkCrashReporting()
+            if (config.disableNativeValidator) setNativeValidatorDisabled()
+            config.initExtras?.let { setExtras(it) }
+        }.build()
 
         withContext(Dispatchers.IO) {
             if (config.waitForMediation) {
@@ -102,6 +151,7 @@ object AdsManager :
             }
         }
 
+        AdsLog.d("SDK initialized")
         _isInitialized.value = true
         AppOpenAdManager.start()
     }

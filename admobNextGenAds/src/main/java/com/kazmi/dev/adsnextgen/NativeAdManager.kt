@@ -1,7 +1,9 @@
 package com.kazmi.dev.adsnextgen
 
 import android.os.SystemClock
+import com.google.android.libraries.ads.mobile.sdk.common.AdChoicesPlacement
 import com.google.android.libraries.ads.mobile.sdk.common.PreloadConfiguration
+import com.google.android.libraries.ads.mobile.sdk.common.VideoOptions
 import com.google.android.libraries.ads.mobile.sdk.nativead.NativeAd
 import com.google.android.libraries.ads.mobile.sdk.nativead.NativeAdLoadResult
 import com.google.android.libraries.ads.mobile.sdk.nativead.NativeAdLoader
@@ -95,8 +97,32 @@ internal object NativeAdManager : NativeAds {
         lateAds.put(id, LateAd(ad))?.ad?.destroy()
     }
 
-    private fun buildRequest(id: String) =
-        NativeAdRequest.Builder(id, listOf(NativeAd.NativeAdType.NATIVE)).build()
+    private fun buildRequest(id: String): NativeAdRequest {
+        val options = AdsManager.config.nativeOptions
+        val builder = NativeAdRequest.Builder(id, listOf(NativeAd.NativeAdType.NATIVE)).applyTargeting()
+        options.mediaAspectRatio?.let {
+            builder.setMediaAspectRatio(
+                when (it) {
+                    NativeMediaAspect.ANY -> NativeAd.NativeMediaAspectRatio.ANY
+                    NativeMediaAspect.LANDSCAPE -> NativeAd.NativeMediaAspectRatio.LANDSCAPE
+                    NativeMediaAspect.PORTRAIT -> NativeAd.NativeMediaAspectRatio.PORTRAIT
+                    NativeMediaAspect.SQUARE -> NativeAd.NativeMediaAspectRatio.SQUARE
+                }
+            )
+        }
+        options.adChoicesCorner?.let {
+            builder.setAdChoicesPlacement(
+                when (it) {
+                    AdChoicesCorner.TOP_LEFT -> AdChoicesPlacement.TOP_LEFT
+                    AdChoicesCorner.TOP_RIGHT -> AdChoicesPlacement.TOP_RIGHT
+                    AdChoicesCorner.BOTTOM_LEFT -> AdChoicesPlacement.BOTTOM_LEFT
+                    AdChoicesCorner.BOTTOM_RIGHT -> AdChoicesPlacement.BOTTOM_RIGHT
+                }
+            )
+        }
+        options.startMuted?.let { builder.setVideoOptions(VideoOptions.Builder().setStartMuted(it).build()) }
+        return builder.build()
+    }
 
     private fun resolve(adUnitId: String?): String? =
         adUnitId?.takeIf { it.isNotBlank() } ?: AdsManager.config.nativeId.takeIf { it.isNotBlank() }

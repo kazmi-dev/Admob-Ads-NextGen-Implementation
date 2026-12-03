@@ -48,8 +48,9 @@ internal class FullScreenController<T : Ad>(
         timeoutMillis: Long,
         onEvent: (AdEvent) -> Unit
     ) {
-        val id = begin(adUnitId, onEvent) ?: return
-        if (!Connectivity.isConnected) return finish(onEvent, AdEvent.Failed(AdError.NO_INTERNET))
+        val events = tracked(adUnitId, onEvent)
+        val id = begin(adUnitId, events) ?: return
+        if (!Connectivity.isConnected) return finish(events, AdEvent.Failed(AdError.NO_INTERNET))
 
         scope.launch {
             val request = scope.async {
@@ -62,12 +63,15 @@ internal class FullScreenController<T : Ad>(
             }
 
             when {
-                ad != null -> present(activity, id, ad, onEvent)
+                ad != null -> {
+                    events(AdEvent.Loaded)
+                    present(activity, id, ad, events)
+                }
                 timedOut -> {
                     scope.launch { request.await()?.let { keepLate(id, it) } }
-                    finish(onEvent, AdEvent.Failed(AdError.AD_LOAD_TIMEOUT))
+                    finish(events, AdEvent.Failed(AdError.AD_LOAD_TIMEOUT))
                 }
-                else -> finish(onEvent, AdEvent.Failed(AdError.AD_FAILED_TO_LOAD))
+                else -> finish(events, AdEvent.Failed(AdError.AD_FAILED_TO_LOAD))
             }
         }
     }
@@ -79,16 +83,25 @@ internal class FullScreenController<T : Ad>(
         timeoutMillis: Long,
         onEvent: (AdEvent) -> Unit
     ) {
-        val id = begin(adUnitId, onEvent) ?: return
+        val events = tracked(adUnitId, onEvent)
+        val id = begin(adUnitId, events) ?: return
         val ad = takeReady(id)
 
         when {
-            ad != null -> present(activity, id, ad, onEvent)
+            ad != null -> present(activity, id, ad, events)
             loadOnDemandIfUnavailable -> {
                 release()
                 showOnDemand(activity, id, timeoutMillis, onEvent)
             }
-            else -> finish(onEvent, AdEvent.Failed(AdError.AD_NOT_AVAILABLE))
+            else -> finish(events, AdEvent.Failed(AdError.AD_NOT_AVAILABLE))
+        }
+    }
+
+    private fun tracked(adUnitId: String?, onEvent: (AdEvent) -> Unit): (AdEvent) -> Unit {
+        val id = resolve(adUnitId).orEmpty()
+        return { event ->
+            AdsEvents.emit(format.adFormat, id, event)
+            onEvent(event)
         }
     }
 

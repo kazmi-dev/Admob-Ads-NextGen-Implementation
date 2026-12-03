@@ -66,15 +66,16 @@ internal object RewardedAdManager : RewardedAds {
 
 private object RewardedFormat : FullScreenFormat<RewardedAd> {
 
+    override val adFormat = AdFormat.REWARDED
     override val expiryMs = ONE_HOUR_EXPIRY_MS
 
     override suspend fun load(adUnitId: String): RewardedAd? =
-        RewardedAd.load(AdRequest.Builder(adUnitId).build()).adOrNull()
+        RewardedAd.load(AdRequest.Builder(adUnitId).applyTargeting().build()).adOrNull()
 
     override fun startPreload(adUnitId: String, bufferSize: Int) {
         RewardedAdPreloader.start(
             adUnitId,
-            PreloadConfiguration(AdRequest.Builder(adUnitId).build(), bufferSize)
+            PreloadConfiguration(AdRequest.Builder(adUnitId).applyTargeting().build(), bufferSize)
         )
     }
 

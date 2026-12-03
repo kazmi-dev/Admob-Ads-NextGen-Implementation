@@ -1,6 +1,7 @@
 package com.kazmi.dev.adsnextgen
 
 import android.app.Activity
+import android.os.Bundle
 
 /** Longest time a show call waits for an ad to load. */
 const val AD_TIMEOUT_MS = 8_000L
@@ -21,13 +22,28 @@ object TestAdIds {
     const val NATIVE = "ca-app-pub-3940256099942544/2247696110"
 }
 
+enum class NativeMediaAspect { ANY, LANDSCAPE, PORTRAIT, SQUARE }
+enum class AdChoicesCorner { TOP_LEFT, TOP_RIGHT, BOTTOM_LEFT, BOTTOM_RIGHT }
+
+/** Native request options. Null keeps the Google default. */
+data class NativeOptions(
+    val mediaAspectRatio: NativeMediaAspect? = null,
+    val adChoicesCorner: AdChoicesCorner? = null,
+    val startMuted: Boolean? = null
+)
+
 /**
  * Created by Kazmi Dev.
  *
  * Configuration given once to [AdsManager.initialize]. Every id is optional: pass only the
  * app id and supply an ad unit id with each call, or pass all real ids here.
  *
- * @param requestConsent runs the UMP consent flow before the SDK starts; skipped when unavailable.
+ * @param consent UMP consent flow and its debug options, see [ConsentConfig].
+ * @param requestOptions global request settings; unset fields keep the Google default.
+ * @param targeting targeting added to every request.
+ * @param nativeOptions request options for native ads.
+ * @param logging print requests, results and consent steps to Logcat (tag KazmiAds).
+ * @param debugPanel allow [AdsManager.openDebugPanel].
  * @param waitForMediation false marks the SDK ready right after initialize is called.
  * @param appOpenExcludedActivities activities (splash etc.) where App Open never shows on foreground.
  */
@@ -39,9 +55,18 @@ data class AdsConfig(
     val appOpenId: String = TestAdIds.APP_OPEN,
     val bannerId: String = TestAdIds.BANNER,
     val nativeId: String = TestAdIds.NATIVE,
-    val requestConsent: Boolean = true,
+    val consent: ConsentConfig = ConsentConfig(),
+    val requestOptions: RequestOptions = RequestOptions(),
+    val targeting: AdTargeting = AdTargeting(),
+    val nativeOptions: NativeOptions = NativeOptions(),
     val waitForMediation: Boolean = false,
     val testDeviceIds: List<String> = emptyList(),
     val appOpenEnabled: Boolean = true,
-    val appOpenExcludedActivities: Set<Class<out Activity>> = emptySet()
+    val appOpenExcludedActivities: Set<Class<out Activity>> = emptySet(),
+    val disableMediationAdapters: Boolean = false,
+    val disableCrashReporting: Boolean = false,
+    val disableNativeValidator: Boolean = false,
+    val initExtras: Bundle? = null,
+    val logging: Boolean = false,
+    val debugPanel: Boolean = false
 )

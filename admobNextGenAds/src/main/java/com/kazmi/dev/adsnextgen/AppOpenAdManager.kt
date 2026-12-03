@@ -124,15 +124,16 @@ internal object AppOpenAdManager : AppOpenAds, LifecycleEventObserver {
 
 private object AppOpenFormat : FullScreenFormat<AppOpenAd> {
 
+    override val adFormat = AdFormat.APP_OPEN
     override val expiryMs = APP_OPEN_EXPIRY_MS
 
     override suspend fun load(adUnitId: String): AppOpenAd? =
-        AppOpenAd.load(AdRequest.Builder(adUnitId).build()).adOrNull()
+        AppOpenAd.load(AdRequest.Builder(adUnitId).applyTargeting().build()).adOrNull()
 
     override fun startPreload(adUnitId: String, bufferSize: Int) {
         AppOpenAdPreloader.start(
             adUnitId,
-            PreloadConfiguration(AdRequest.Builder(adUnitId).build(), bufferSize)
+            PreloadConfiguration(AdRequest.Builder(adUnitId).applyTargeting().build(), bufferSize)
         )
     }
 

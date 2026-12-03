@@ -16,7 +16,11 @@
             <enum name="leaderboard" value="5" />
             <enum name="mediumRectangle" value="6" />
             <enum name="fluid" value="7" />
+            <enum name="anchoredAdaptivePortrait" value="8" />
+            <enum name="anchoredAdaptiveLandscape" value="9" />
         </attr>
+        <attr name="adsMaxHeightDp" format="integer" />
+        <attr name="adsStartMuted" format="boolean" />
         <attr name="adsCollapsible" format="enum">
             <enum name="none" value="0" />
             <enum name="top" value="1" />

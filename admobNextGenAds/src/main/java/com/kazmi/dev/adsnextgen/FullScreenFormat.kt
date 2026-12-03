@@ -17,6 +17,7 @@ internal const val APP_OPEN_EXPIRY_MS = (3 * 60 + 50) * 60 * 1_000L
  * [FullScreenController].
  */
 internal interface FullScreenFormat<T : Ad> {
+    val adFormat: AdFormat
     val expiryMs: Long
     suspend fun load(adUnitId: String): T?
     fun startPreload(adUnitId: String, bufferSize: Int)
